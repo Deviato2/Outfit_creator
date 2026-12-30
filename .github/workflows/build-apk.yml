@@ -31,7 +31,7 @@ jobs:
         run: echo "BUILD=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
 
       - name: Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
