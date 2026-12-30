@@ -1,0 +1,24 @@
+{
+  "name": "i-miei-outfit",
+  "version": "35.0.0",
+  "private": true,
+  "description": "I miei outfit - app Android (Capacitor)",
+  "scripts": {
+    "check": "node scripts/check.js",
+    "android:prepare": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.4.3",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/core": "8.4.3",
+    "@capacitor/filesystem": "8.1.7",
+    "@capacitor/local-notifications": "8.3.2",
+    "@capacitor/share": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.4.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

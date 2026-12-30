@@ -1,0 +1,15 @@
+{
+  "appId": "it.saverio.outfit",
+  "appName": "I miei outfit",
+  "webDir": "www",
+  "backgroundColor": "#15110e",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_outfit",
+      "iconColor": "#D2A76A"
+    }
+  }
+}
