@@ -110,7 +110,7 @@ jobs:
           ls -lh OutfitApp.apk
 
       - name: Salva l'APK tra i risultati della build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: OutfitApp
           path: OutfitApp.apk
