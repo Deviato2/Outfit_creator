@@ -8,7 +8,7 @@
     "android:prepare": "npx cap add android && node scripts/patch-android.js && npx cap sync android"
   },
   "dependencies": {
-    "@capacitor/android": "8.4.3",
+    "@capacitor/android": "9.2.1",
     "@capacitor/app": "8.1.3",
     "@capacitor/core": "8.4.3",
     "@capacitor/filesystem": "8.1.7",
