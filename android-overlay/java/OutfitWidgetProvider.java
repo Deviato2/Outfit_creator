@@ -73,6 +73,10 @@ public class OutfitWidgetProvider extends AppWidgetProvider {
                     JSONObject o = arr.getJSONObject(i);
                     if (today.equals(o.optString("d"))) {
                         oid = o.optString("oid", "");
+                        String tag = o.optString("tag", "");
+                        if (!tag.isEmpty()) {
+                            v.setTextViewText(R.id.w_tag, tag);
+                        }
                         v.setTextViewText(R.id.w_title, o.optString("name", ""));
                         v.setTextViewText(R.id.w_sub, o.optString("sub", ""));
                         v.setTextViewText(R.id.w_lines, o.optString("lines", ""));

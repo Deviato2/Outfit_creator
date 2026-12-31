@@ -133,6 +133,16 @@ textarea{min-height:90px;resize:vertical}
 .irow.gone{opacity:.7}
 .btn.sm{min-height:40px;padding:6px 12px;font-size:14px}
 .wcard{border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:12px;margin-top:10px}
+.setcard{border:1px solid var(--line);background:var(--bg);border-radius:16px;padding:4px 14px 14px;margin-top:8px}
+.setcard .fav{margin-top:12px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.setrow .sl2{min-width:0}
+.setrow .sl2 b{display:block;font-size:15px;font-weight:600}
+.setrow .sl2 span{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.setrow input[type=time]{width:136px;flex:none;text-align:center}
+.setrow .btn{flex:none}
+.swatches{display:flex;gap:4px;margin:8px 0 2px}
+.swatches i{flex:1;height:8px;border-radius:4px;border:1px solid var(--line)}
 .wh{display:flex;gap:12px;align-items:center}
 .wl{font-size:14px;margin-top:8px}
 .wl.mut{color:var(--mut);font-size:13px}
@@ -4557,16 +4567,17 @@ function render(){
  var d=new Date();
  var dateTxt=d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
  var h='<div class="top"><div><h1>I miei outfit</h1><div class="sub">'+esc(dateTxt)+'</div></div>'+wxPill()+'</div>';
- h+=washBanner()+seasonBanner()+backupBanner();
+ h+=washBanner()+seasonBanner()+backupBanner()+planBanner();
  if(heroO){
   var hg=groupOutfits([heroO])[0];
   /* l'hero mostra la variante scelta (hg.rep), non sempre l'outfit di partenza:
      altrimenti le chip varianti dell'hero non cambiano mai la scheda */
   var heroShown=hg.rep;
   var pop=state.lastHero!==heroShown.id;state.lastHero=heroShown.id;
-  h+='<div style="margin-top:6px">'+cardHtml(heroShown,{tag:isToday?(data.worn[heroShown.id]===today()?'Il tuo outfit di oggi':'Outfit di oggi'):'La mia scelta per te',pop:pop},hg)+'</div>';
+  h+='<div style="margin-top:6px">'+cardHtml(heroShown,{tag:isToday?(data.worn[heroShown.id]===today()?'Il tuo outfit di oggi':(planFor(today())&&planFor(today()).oid===heroShown.id?'Confermato per oggi':'Outfit di oggi')):'La mia scelta per te',meta:(!isToday&&state.pickWhy)?state.pickWhy:'',pop:pop},hg)+'</div>';
  }
  h+='<div class="tools three"><button class="btn pri" data-act="suggest">'+IC.dice+'Scegli per me</button><button class="btn" data-act="occ">'+IC.target+'Cosa metto?</button><button class="btn" data-act="trip">'+IC.bag+'Valigia</button></div>';
+ h+='<div class="btns one" style="margin-top:10px"><button class="btn ghost" data-act="proposals">✦ Nuovi outfit dai tuoi capi</button></div>';
  h+='<div class="seasons" style="margin-top:12px">'+SEASONS.map(function(s){return '<button class="'+(state.season===s[0]&&!(state.wx&&wi)?'on':'')+'" data-act="season" data-val="'+s[0]+'"">'+s[1]+'</button>';}).join('')+'</div>';
  h+=searchBox();
  h+='<div class="chips">'+(state.tag!=='Tutti'?'<button class="chip on" data-act="tagclear">'+esc(state.tag)+' ✕</button>':'')+'<button class="chip'+(state.fav?' on':'')+'" data-act="favfilter">★ Preferiti</button><button class="chip'+(state.open||selCount()?' on':'')+'" data-act="togglefilter">Per capo'+(selCount()?' ('+selCount()+')':'')+'</button>'+(wi?'<button class="chip'+(state.wx?' on':'')+'" data-act="wxfilter">Per il meteo</button>':'')+'</div>';
@@ -4585,28 +4596,70 @@ function render(){
  if(first){el.classList.add('app-in');setTimeout(function(){el.classList.remove('app-in');},1100);}
 }
 
+function recentItems(){
+ /* capo -> giorni dall'ultimo uso (dallo storico, ultimi 14 giorni) */
+ var m={};
+ data.log.forEach(function(e){
+  var dd=daysSince(e.d);if(dd<0||dd>14)return;
+  CATS.forEach(function(c){((e.g&&e.g[c[0]])||[]).forEach(function(l){
+   var k=c[0]+'|'+l;if(m[k]===undefined||dd<m[k])m[k]=dd;
+  });});
+ });
+ return m;
+}
+function pickWeight(o,rec){
+ var w=1,last=data.worn[o.id],dd=last?daysSince(last):null;
+ if(o.fav)w+=0.7;
+ if(dd===null)w+=0.5;
+ else if(dd>=14)w+=0.45;
+ else if(dd>=7)w+=0.15;
+ else if(dd<=2)w*=0.12;
+ else if(dd<=4)w*=0.35;
+ else w*=0.6;
+ /* capi indossati di recente: il top si nota di piu', pantaloni e scarpe
+    si ripetono naturalmente e vengono penalizzati appena */
+ [['top',0.45,0.75],['outer',0.7,0.88],['pants',0.82,0.94],['shoes',0.82,0.94]].forEach(function(cfg){
+  labelsFor(cfg[0],o[cfg[0]]).forEach(function(l){
+   if(l==='Nessun capospalla'||accOf(l))return;
+   var d=rec[cfg[0]+'|'+l];
+   if(d===undefined)return;
+   if(d<=3)w*=cfg[1];else if(d<=7)w*=cfg[2];
+  });
+ });
+ return Math.max(w,0.02);
+}
+function pickWhy(o){
+ var bits=[],last=data.worn[o.id];
+ if(o.fav)bits.push('tra i preferiti');
+ if(!last)bits.push('mai segnato finora');
+ else{var dd=daysSince(last);if(dd>=7)bits.push('non lo metti da '+dd+' giorni');}
+ return bits.join(' · ');
+}
 function pick(){
  var list=filtered().filter(function(o){return !unavail(o);});
  if(!list.length){toast(washHidden()?'Troppi capi in lavaggio: nessun outfit disponibile':'Nessun outfit con questi filtri');return;}
  /* pesca il nucleo, poi la variante piu' adatta: i quasi-uguali non diluiscono la scelta */
  var groups=groupOutfits(list);
- var lastWorn=function(g){
-  var m=null;g.all.forEach(function(o){var l=data.worn[o.id];if(l&&(!m||l>m))m=l;});return m;
- };
- var fresh=groups.filter(function(g){var l=lastWorn(g);return !l||daysSince(l)>=5;});
- var pool=fresh.length?fresh:groups;
- if(pool.length>1&&state.suggest){
+ if(groups.length>1&&state.suggest){
   var cur=data.outfits.filter(function(o){return o.id===state.suggest;})[0];
   var ck=cur?nucleusKey(cur):null;
-  pool=pool.filter(function(g){return g.key!==ck;});
+  var rest=groups.filter(function(g){return g.key!==ck;});
+  if(rest.length)groups=rest;
  }
- var picked=pool[Math.floor(Math.random()*pool.length)];
+ /* scelta pesata: evita outfit e capi degli ultimi 7-14 giorni, premia i
+    preferiti, ma resta una pesca vera (mai vuota, mai prevedibile) */
+ var rec=recentItems(),tot=0;
+ var ws=groups.map(function(g){var w=pickWeight(g.rep,rec);tot+=w;return w;});
+ var r=Math.random()*tot,picked=groups[groups.length-1];
+ for(var i=0;i<groups.length;i++){r-=ws[i];if(r<=0){picked=groups[i];break;}}
  /* «Scegli per me» propone una variante adatta ai filtri correnti: una scelta
     manuale precedente fuori filtro (es. altra stagione) non deve vincere qui */
  if(picked.vars.indexOf(picked.rep)<0){delete state.varPick[picked.key];picked.rep=picked.vars[0];}
  state.suggest=picked.rep.id;
+ state.pickWhy=pickWhy(picked.rep);
  render();window.scrollTo({top:0,behavior:'smooth'});
 }
+
 
 function toast(m){
  var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;document.body.appendChild(t);
@@ -4739,13 +4792,13 @@ function emptyCx(){
   ],
   pp:{'Khadlaj Shiyaaka Snow':{s:['primavera','estate','autunno'],t:'g'}},
   price:{'Khadlaj Shiyaaka Snow':26},
-  cs:{}
+  cs:{},noCombo:[]
  };
 }
 function normCx(){
  var c=data.cx;if(!c||typeof c!=='object'||Array.isArray(c))c=data.cx=emptyCx();
  var d=emptyCx();
- ['custom','removed','wish','bags','wash','pwish'].forEach(function(k){if(!Array.isArray(c[k]))c[k]=d[k];});
+ ['custom','removed','wish','bags','wash','pwish','noCombo'].forEach(function(k){if(!Array.isArray(c[k]))c[k]=d[k];});
  ['colors','w','acc','rain','pp','price','cs'].forEach(function(k){
   if(!c[k]||typeof c[k]!=='object'||Array.isArray(c[k]))c[k]=d[k]||{};
  });
@@ -5163,6 +5216,60 @@ function wxPill(){
 }
 function refreshWeather(force){fetchWeather(force,function(ok){if(ok){render();scheduleMorning();pushWidget();}});}
 
+/* ================= Outfit di domani / di oggi: proposta e conferma =================
+   La sera la notifica propone l'outfit di domani con tre azioni:
+   Conferma (resta quello, lo ritrovi la mattina), Cambia (altra proposta),
+   Più tardi (decidi in app). La conferma sta in meta.plan {d,oid};
+   le proposte bocciate per quel giorno in meta.planSkip {data:[id]}. */
+function planFor(ds){
+ var pl=meta.plan;
+ return (pl&&pl.d===ds&&pl.oid&&data.outfits.some(function(o){return o.id===pl.oid;}))?pl:null;
+}
+function planSkipFor(ds){return (meta.planSkip&&meta.planSkip[ds])||[];}
+function confirmPlan(ds,oid){
+ meta.plan={d:ds,oid:oid};
+ if(meta.planSkip){Object.keys(meta.planSkip).forEach(function(k){if(k<today())delete meta.planSkip[k];});}
+ saveMeta();pushWidget();
+ try{if(meta.notif&&(meta.notif.on||(meta.notif.ev&&meta.notif.ev.on)))scheduleMorning();}catch(e){}
+}
+function skipPlan(ds,oid){
+ if(!meta.planSkip)meta.planSkip={};
+ var l=meta.planSkip[ds]||(meta.planSkip[ds]=[]);
+ if(l.indexOf(oid)<0)l.push(oid);
+ if(meta.plan&&meta.plan.d===ds&&meta.plan.oid===oid)delete meta.plan;
+ saveMeta();
+}
+function planBanner(){
+ var tmw=addDays(today(),1),pl=planFor(tmw);
+ if(!pl)return '';
+ var o=outfitBy(pl.oid);if(!o)return '';
+ return '<div class="banner"><div><b>Domani</b>: '+esc(o.name)+' <span style="color:var(--acc)">✓ confermato</span><br><span style="color:var(--mut);font-size:13px">'+esc(briefOutfit(o))+'</span></div><div class="bb"><button class="btn sm" data-act="planview" data-val="'+tmw+'">Vedi</button><button class="btn sm ghost" data-act="planchg" data-id="'+esc(o.id)+'" data-val="'+tmw+'">Cambia</button></div></div>';
+}
+function openPlan(ds,oid){
+ var o=outfitBy(oid);if(!o)return;
+ var info=infoFor(ds),isTmw=ds===addDays(today(),1),conf=planFor(ds)&&planFor(ds).oid===oid;
+ var wx=info?wxIcon(info.d.c)+' '+Math.round(info.d.tmin)+'–'+Math.round(info.d.tmax)+'°'+(info.rain?' · pioggia, porta l’ombrello':''):'';
+ var h='<h2>'+(isTmw?'Outfit di domani':'Outfit di oggi')+'</h2>';
+ h+='<p class="help">'+esc(dayLabel(ds))+(wx?' · '+esc(wx):'')+' · '+esc(o.occasion||'')+'</p>';
+ h+='<div class="wcard"><div class="wh"><span class="il"><span>'+esc(o.name)+(o.fav?' ★':'')+'</span><em>'+esc(briefOutfit(o))+'</em></span></div>';
+ var cols=stripColors(o);
+ if(cols.length)h+='<div class="swatches">'+cols.map(function(c){return '<i style="background:'+esc(c)+'"></i>';}).join('')+'</div>';
+ var why=pickWhy(o);if(why)h+='<div class="wl mut">'+esc(why)+'</div>';
+ h+='</div>';
+ if(conf)h+='<p class="help" style="color:var(--acc)">✓ Confermato: '+(isTmw?'domani mattina lo ritrovi in home e nel widget.':'è il tuo outfit di oggi.')+'</p>';
+ h+='<div class="btns"><button class="btn ghost" data-act="planlater">Più tardi</button><button class="btn" data-act="planchg" data-id="'+esc(oid)+'" data-val="'+ds+'">Cambia</button></div>';
+ h+='<div class="btns one"><button class="btn pri" data-act="planok" data-id="'+esc(oid)+'" data-val="'+ds+'">'+(conf?'Va bene così':'Conferma '+(isTmw?'per domani':'per oggi'))+'</button></div>';
+ sheet(h);
+}
+function changePlan(ds,curOid){
+ if(curOid)skipPlan(ds,curOid);
+ var sg=suggestFor(new Date(ds+'T12:00:00'),[]);
+ if(!sg){toast('Nessun altro outfit disponibile per quel giorno');return;}
+ openPlan(ds,sg.o.id);
+ pushWidget();
+ try{if(meta.notif&&(meta.notif.on||(meta.notif.ev&&meta.notif.ev.on)))scheduleMorning();}catch(e){}
+}
+
 /* ================= Notifica del mattino ================= */
 function suggestFor(date,used){
  var ds=date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate()),info=infoFor(ds);
@@ -5174,13 +5281,24 @@ function suggestFor(date,used){
   }
   if(wo)return {o:wo,info:info};
  }
+ var pl=planFor(ds);
+ if(pl&&used.indexOf(pl.oid)<0){
+  var po=data.outfits.filter(function(x){return x.id===pl.oid&&!unavail(x);})[0];
+  if(po)return {o:po,info:info,plan:true};
+ }
+ var skip=planSkipFor(ds);
  var usedKeys={};used.forEach(function(id){var u=data.outfits.filter(function(x){return x.id===id;})[0];if(u)usedKeys[nucleusKey(u)]=1;});
- var pool=data.outfits.filter(function(o){return !unavail(o)&&used.indexOf(o.id)<0&&!usedKeys[nucleusKey(o)];});
+ var pool=data.outfits.filter(function(o){return !unavail(o)&&used.indexOf(o.id)<0&&skip.indexOf(o.id)<0&&!usedKeys[nucleusKey(o)];});
  var m=info?pool.filter(function(o){return wxOk(o,info);}):[];
  if(!m.length)m=pool.filter(function(o){return inSeason(o,seasonOfDate(date));});
  if(!m.length)m=pool;
- var f=m.filter(function(o){var l=data.worn[o.id];return !l||daysSince(l)>=5;});
- if(f.length)m=f;
+ var rec=recentItems();
+ var f=m.filter(function(o){
+  var l=data.worn[o.id];if(l&&daysSince(l)<7)return false;
+  return !labelsFor('top',o.top).some(function(t){var d=rec['top|'+t];return d!==undefined&&d<=3;});
+ });
+ if(f.length>=3)m=f;
+ else{var f2=m.filter(function(o){var l=data.worn[o.id];return !l||daysSince(l)>=5;});if(f2.length)m=f2;}
  m=dedupeNucleus(m);
  if(!m.length)return null;
  return {o:m[hashStr(ds)%m.length],info:info};
@@ -5197,6 +5315,10 @@ function scheduleMorning(test){
  Promise.resolve(LN.requestPermissions()).then(function(p){
   if(!p||p.display!=='granted'){toast('Notifiche non consentite dal telefono');return;}
   try{LN.createChannel({id:'outfit',name:'Outfit del giorno',importance:3,visibility:1});}catch(e){}
+  try{if(LN.registerActionTypes)LN.registerActionTypes({types:[
+   {id:'outfit-tomorrow',actions:[{id:'confirm',title:'Conferma',foreground:true},{id:'change',title:'Cambia',foreground:true},{id:'later',title:'Più tardi',foreground:false}]},
+   {id:'outfit-today',actions:[{id:'confirm',title:'Conferma',foreground:true},{id:'change',title:'Cambia',foreground:true}]}
+  ]});}catch(e){}
   return Promise.resolve(cancel()).then(function(){
    var list=[],used=[],plan=[],now=new Date(),i;
    var wtxt=function(sg){return sg.info?' · '+Math.round(sg.info.d.tmin)+'–'+Math.round(sg.info.d.tmax)+'°'+(sg.info.rain?' · pioggia':''):'';};
@@ -5205,8 +5327,8 @@ function scheduleMorning(test){
     var s0=suggestFor(tm,[]);
     if(s0){
      var rn=s0.info&&s0.info.rain;
-     if(test==='sera')list.push({id:9098,title:'Outfit di domani'+wtxt(s0),body:s0.o.name+': '+briefOutfit(s0.o)+(rn?' · Porta l’ombrello':''),channelId:'outfit',extra:{oid:s0.o.id,d:dstr(tm)},schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true}});
-     else list.push({id:9099,title:'Outfit di oggi'+wtxt(s0),body:s0.o.name+': '+briefOutfit(s0.o),channelId:'outfit',extra:{oid:s0.o.id,d:today()},schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true}});
+     if(test==='sera')list.push({id:9098,title:'Outfit di domani'+wtxt(s0),body:s0.o.name+': '+briefOutfit(s0.o)+(rn?' · Porta l’ombrello':''),channelId:'outfit',actionTypeId:'outfit-tomorrow',extra:{oid:s0.o.id,d:dstr(tm)},schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true}});
+     else list.push({id:9099,title:'Outfit di oggi'+wtxt(s0),body:s0.o.name+': '+briefOutfit(s0.o),channelId:'outfit',actionTypeId:'outfit-today',extra:{oid:s0.o.id,d:today()},schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true}});
     }
    }else{
     /* un solo piano per 8 giorni: mattino e sera dello stesso giorno parlano dello stesso outfit */
@@ -5219,14 +5341,14 @@ function scheduleMorning(test){
      var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i,meta.notif.h,meta.notif.m,0);
      if(d.getTime()<=Date.now()||!plan[i])continue;
      var sg1=plan[i];
-     list.push({id:9001+i,title:'Outfit di oggi'+wtxt(sg1),body:sg1.o.name+': '+briefOutfit(sg1.o),channelId:'outfit',extra:{oid:sg1.o.id,d:dstr(d)},schedule:{at:d,allowWhileIdle:true}});
+     list.push({id:9001+i,title:'Outfit di oggi'+wtxt(sg1),body:sg1.o.name+': '+briefOutfit(sg1.o),channelId:'outfit',actionTypeId:'outfit-today',extra:{oid:sg1.o.id,d:dstr(d)},schedule:{at:d,allowWhileIdle:true}});
     }
     if(ev.on)for(i=0;i<7;i++){
      var de=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i,ev.h,ev.m,0);
      if(de.getTime()<=Date.now()||!plan[i+1])continue;
      var sg2=plan[i+1],tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i+1);
      var rain2=sg2.info&&sg2.info.rain;
-     list.push({id:9011+i,title:'Outfit di domani'+wtxt(sg2),body:sg2.o.name+': '+briefOutfit(sg2.o)+(rain2?' · Porta l’ombrello':''),channelId:'outfit',extra:{oid:sg2.o.id,d:dstr(tomorrow)},schedule:{at:de,allowWhileIdle:true}});
+     list.push({id:9011+i,title:'Outfit di domani'+wtxt(sg2),body:sg2.o.name+': '+briefOutfit(sg2.o)+(rain2?' · Porta l’ombrello':''),channelId:'outfit',actionTypeId:'outfit-tomorrow',extra:{oid:sg2.o.id,d:dstr(tomorrow)},schedule:{at:de,allowWhileIdle:true}});
     }
    }
    if(list.length)return LN.schedule({notifications:list}).then(function(){if(test)toast('Notifica di prova tra pochi secondi');});
@@ -5246,11 +5368,13 @@ function pushWidget(){
    var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i,12,0,0);
    var sg=suggestFor(d,used);if(!sg)continue;
    used.push(sg.o.id);
-   var o=sg.o,inf=sg.info,sub='';
+   var o=sg.o,inf=sg.info,sub='',ds2=dstr(d);
    if(inf)sub=wxIcon(inf.d.c)+' '+Math.round(inf.d.tmin)+'–'+Math.round(inf.d.tmax)+'°'+(inf.rain?' · pioggia '+Math.round(inf.d.pp)+'%':'');
    if(i===0&&data.worn[o.id]===today())sub='✓ Indossato oggi'+(sub?' · '+sub:'');
-   var ln=[['Sopra',o.top],['Sopra tutto',o.outer],['Pantaloni',o.pants],['Scarpe',o.shoes]].filter(function(x){return x[1]&&!/^\((Senza|Nessun)/i.test(x[1]);}).map(function(x){return x[0]+': '+x[1];});
-   list.push({d:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),oid:o.id,name:o.name,sub:sub,lines:ln.join('\n'),c:stripColors(o)});
+   else if(sg.plan)sub='✓ Confermato'+(sub?' · '+sub:'');
+   var ln=[['Sopra',o.top],['Sopra tutto',o.outer],['Pantaloni',o.pants],['Scarpe',o.shoes],['Profumo',effPerf(o)]].filter(function(x){return x[1]&&!/^\((Senza|Nessun)/i.test(x[1]);}).map(function(x){return x[0]+': '+x[1];});
+   var tag=(i===0?'OUTFIT DI OGGI':'OUTFIT DI DOMANI')+((tagsFor(o)[0])?' · '+tagsFor(o)[0].toUpperCase():'');
+   list.push({d:ds2,oid:o.id,name:o.name,sub:sub,lines:ln.join('\n'),c:stripColors(o),tag:tag});
   }
   var th=resolvedTheme(),se=curSeason(),pl=WPAL[th][se];
   W.update({json:JSON.stringify({v:2,th:th,se:se,acc:pl[2],tx:pl[3],mut:pl[4],days:list})});
@@ -5659,29 +5783,51 @@ function searchCity(){
 
 /* ================= Impostazioni ================= */
 function openSettings(){
- var nat=isNative();
+ var nat=isNative(),evn=meta.notif.ev||(meta.notif.ev={on:false,h:21,m:0});
  var h='<h2>Impostazioni</h2>';
- h+='<h3>Aspetto</h3><div class="themes">'+[['dark','Scuro'],['light','Chiaro'],['auto','Automatico']].map(function(t){return '<button class="chip'+((meta.theme||'dark')===t[0]?' on':'')+'" data-act="theme" data-val="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div><p class="help">La base resta calda: con la stagione cambia solo l’accento. «Automatico» segue il telefono.</p>';
- h+='<h3>Backup</h3><p class="help">Dati e foto stanno sul telefono: se disinstalli l’app li perdi. Fai ogni tanto un backup e conserva il file fuori dal telefono.</p>';
- h+='<div class="btns"><button class="btn pri" data-act="sharebk">'+(nat?'Condividi backup':'Scarica backup')+'</button><button class="btn" data-act="copy">Copia testo</button></div>';
+
+ h+='<h3>Aspetto</h3><div class="setcard">';
+ h+='<div class="themes" style="margin-top:12px">'+[['dark','Scuro'],['light','Chiaro'],['auto','Automatico']].map(function(t){return '<button class="chip'+((meta.theme||'dark')===t[0]?' on':'')+'" data-act="theme" data-val="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div>';
+ h+='<p class="help">«Automatico» segue il telefono. Con la stagione cambia solo il colore d’accento.</p></div>';
+
+ h+='<h3>Notifiche</h3><div class="setcard">';
+ h+='<div class="setrow"><label class="fav" style="margin-top:0"><input type="checkbox" id="n-on"'+(meta.notif.on?' checked':'')+'> Mattino · outfit di oggi</label><input type="time" id="n-time" aria-label="Orario del mattino" value="'+pad(meta.notif.h)+':'+pad(meta.notif.m)+'"></div>';
+ h+='<div class="setrow"><label class="fav" style="margin-top:0"><input type="checkbox" id="e-on"'+(evn.on?' checked':'')+'> Sera · outfit di domani</label><input type="time" id="e-time" aria-label="Orario della sera" value="'+pad(evn.h)+':'+pad(evn.m)+'"></div>';
+ if(nat){
+  h+='<p class="help">Dalla notifica serale puoi Confermare, Cambiare o rimandare a Più tardi; l’outfit confermato lo ritrovi la mattina in home e nel widget.</p>';
+  h+='<div class="btns"><button class="btn sm" data-act="notiftest">Prova mattino</button><button class="btn sm" data-act="notiftest2">Prova sera</button></div>';
+ }else h+='<p class="help">Le notifiche funzionano solo nell’app Android, non nel browser.</p>';
+ h+='</div>';
+
+ h+='<h3>Meteo</h3><div class="setcard">';
+ h+='<div class="setrow"><div class="sl2"><b>'+esc(meta.city.name)+'</b><span>Città per meteo, consigli e widget</span></div><button class="btn sm" data-act="weather">Cambia</button></div>';
+ h+='<label class="fav"><input type="checkbox" id="s-rain"'+(meta.rain?' checked':'')+'> Se piove, evita i capi delicati</label>';
+ h+='</div>';
+
+ h+='<h3>Aggiornamenti</h3><div class="setcard">';
+ h+='<p class="help" id="update-version" style="margin-top:12px">Controllo la versione installata…</p>';
+ h+='<div class="btns one" style="margin-top:10px"><button class="btn" id="update-check" data-act="updcheck">↻ Controlla aggiornamenti</button></div>';
+ h+='</div>';
+
+ h+='<h3>Dati e backup</h3><div class="setcard">';
+ h+='<p class="help" style="margin-top:12px">Outfit, foto e storico stanno sul telefono: un backup ogni tanto ti salva se cambi telefono.</p>';
+ h+='<div class="btns" style="margin-top:10px"><button class="btn pri" data-act="sharebk">'+(nat?'Condividi backup':'Scarica backup')+'</button><button class="btn" data-act="copy">Copia testo</button></div>';
  h+=backupInfoHtml();
- if(meta.lb)h+='<p class="help">Ultimo backup: '+esc(meta.lb)+'</p>';
- h+='<label for="imp-file">Ripristina da backup</label><input type="file" id="imp-file" accept=".json,application/json"><p class="help">Oppure incolla qui il testo del backup:</p><label for="imp-text" class="sr-only">Testo del backup</label><textarea id="imp-text" placeholder="{ ... }"></textarea>';
- if(localStorage.getItem('outfitapp.preimport'))h+='<div class="btns one"><button class="btn ghost" data-act="preimport">Ripristina la copia di sicurezza pre-import</button></div>';
- h+='<div class="btns one"><button class="btn" data-act="import">Importa</button></div>';
- var evn=meta.notif.ev||(meta.notif.ev={on:false,h:21,m:0});
- h+='<h3>Notifiche</h3>';
- h+='<label class="fav"><input type="checkbox" id="n-on"'+(meta.notif.on?' checked':'')+'> Mattino: l’outfit di oggi</label>';
- h+='<label for="n-time">Orario del mattino</label><input type="time" id="n-time" value="'+pad(meta.notif.h)+':'+pad(meta.notif.m)+'">';
- h+='<label class="fav"><input type="checkbox" id="e-on"'+(evn.on?' checked':'')+'> Sera: l’outfit di domani (e se serve l’ombrello)</label>';
- h+='<label for="e-time">Orario della sera</label><input type="time" id="e-time" value="'+pad(evn.h)+':'+pad(evn.m)+'">';
- h+=nat?'<p class="help">Programmo i prossimi 7 giorni a ogni apertura. Mattino e sera propongono lo stesso outfit; toccando la notifica l’app si apre su quell’outfit.</p><div class="btns"><button class="btn" data-act="notiftest">Prova mattino</button><button class="btn" data-act="notiftest2">Prova sera</button></div>':'<p class="help">Le notifiche funzionano solo nell’app Android (APK), non nel browser.</p>';
- h+='<h3>Aggiornamenti</h3><p class="help" id="update-version">Controllo la versione installata…</p>';
- h+='<div class="btns one"><button class="btn" id="update-check" data-act="updcheck">↻ Controlla aggiornamenti</button></div>';
- h+='<p class="help" style="opacity:.7">Versione app: '+APPV+'</p>';
- h+='<h3>Outfit</h3>';
- if(pendingUpdate())h+='<div class="btns one"><button class="btn pri" data-act="offerupdate">Aggiorna agli outfit nuovi</button></div>';
+ var lastBk=[meta.lb?'ultimo backup '+meta.lb:'',meta.abLast?'automatico '+meta.abLast:''].filter(Boolean).join(' · ');
+ if(lastBk)h+='<p class="help">Ultimo backup: '+esc(lastBk.replace(/^ultimo backup /,''))+'</p>';
+ h+='<label for="imp-file">Ripristina da backup</label><input type="file" id="imp-file" accept=".json,application/json">';
+ h+='<label for="imp-text" class="sr-only">Testo del backup</label><textarea id="imp-text" placeholder="…oppure incolla qui il testo del backup" style="margin-top:8px"></textarea>';
+ if(localStorage.getItem('outfitapp.preimport'))h+='<div class="btns one"><button class="btn ghost" data-act="preimport">Ripristina la copia pre-import</button></div>';
+ h+='<div class="btns one"><button class="btn" data-act="import">Importa backup</button></div>';
+ h+='</div>';
+
+ h+='<h3>Outfit</h3><div class="setcard">';
+ if(pendingUpdate())h+='<div class="btns one" style="margin-top:12px"><button class="btn pri" data-act="offerupdate">Aggiorna agli outfit nuovi</button></div>';
+ h+='<div class="setrow"><div class="sl2"><b>'+data.outfits.length+' outfit</b><span>I tuoi, quelli creati dall’app e le modifiche restano tuoi</span></div></div>';
  h+='<div class="btns one"><button class="btn danger" data-act="restore">Torna agli outfit iniziali</button></div>';
+ h+='</div>';
+
+ h+='<p class="help" style="text-align:center;margin-top:16px">I miei outfit · versione '+APPV+'</p>';
  h+='<div class="btns one"><button class="btn ghost" data-act="closesheet">Chiudi</button></div>';
  sheet(h);
  renderVersionLabel();
@@ -5697,10 +5843,11 @@ function openSettings(){
   fetchWeather(false,function(){scheduleMorning();});
  };
  document.getElementById('n-on').addEventListener('change',sv);
- var abc=document.getElementById('ab-on');if(abc)abc.addEventListener('change',function(){meta.ab=abc.checked;saveMeta();if(abc.checked)autoBackup(false);});
  document.getElementById('n-time').addEventListener('change',sv);
  document.getElementById('e-on').addEventListener('change',sv);
  document.getElementById('e-time').addEventListener('change',sv);
+ var abc=document.getElementById('ab-on');if(abc)abc.addEventListener('change',function(){meta.ab=abc.checked;saveMeta();if(abc.checked)autoBackup(false);});
+ var rc=document.getElementById('s-rain');if(rc)rc.addEventListener('change',function(){meta.rain=rc.checked;saveMeta();render();});
 }
 function validateBackup(d){
  if(!d||typeof d!=='object'||Array.isArray(d))return 'non è un oggetto backup';
@@ -5929,7 +6076,7 @@ function occShow(id,all){
 }
 
 /* ---------- 3. Valigia ---------- */
-var trip={from:'',to:'',city:null,res:[],out:null,text:'',busy:false};
+var trip={from:'',to:'',city:null,res:[],out:null,text:'',busy:false,occ:{},days:null,hasWx:false,asg:[],swapN:{}};
 function tripCity(){return trip.city||meta.city;}
 function readTripDates(){var a=document.getElementById('t-from'),b=document.getElementById('t-to');if(a&&a.value)trip.from=a.value;if(b&&b.value)trip.to=b.value;}
 function openTrip(){
@@ -5941,6 +6088,8 @@ function openTrip(){
  if(trip.res.length)h+=trip.res.map(function(r,k){return '<button class="irow" data-act="trippick" data-i="'+k+'"><span class="il"><span>'+esc(r.name)+'</span><em>'+esc([r.admin1,r.country].filter(Boolean).join(', '))+'</em></span><span class="chev">›</span></button>';}).join('');
  h+='<label for="t-from">Dal</label><input type="date" id="t-from" value="'+esc(trip.from)+'" min="'+today()+'"><label for="t-to">Al</label><input type="date" id="t-to" value="'+esc(trip.to)+'" min="'+today()+'">';
  h+='<p class="help">Il meteo si legge fino a circa 15 giorni da oggi; oltre scelgo in base alla stagione.</p>';
+ h+='<p class="help" style="margin-top:12px"><b>Occasioni</b> (facoltativo): copro anche queste, con meno capi possibile.</p>';
+ h+='<div class="chips" style="padding:4px 0 0">'+['Lavoro','Sera','Tempo libero'].map(function(t){return '<button class="chip'+(trip.occ[t]?' on':'')+'" data-act="tripocc" data-val="'+t+'">'+(trip.occ[t]?'✓ ':'')+t+'</button>';}).join('')+'</div>';
  h+='<div class="btns one"><button class="btn pri" data-act="tripgo">'+(trip.busy?'Un attimo…':'Prepara la valigia')+'</button></div>';
  if(trip.out)h+=trip.out;
  h+='<div class="btns one"><button class="btn ghost" data-act="closesheet">Chiudi</button></div>';
@@ -5976,7 +6125,10 @@ function tripGo(){
    if(wd){wd.forEach(function(d){if(d.d===ds)info={d:d,tref:0.4*d.fmin+0.6*d.fmax,rain:(d.pp>=50||d.ps>=1)};});}
    days.push({d:ds,info:info});ds=addDays(ds,1);k++;
   }
-  trip.out=tripHtml(days,!!wd);
+  trip.days=days;trip.hasWx=!!wd;trip.swapN={};
+  var plan=planTrip(days);
+  trip.asg=plan?assignTrip(days,plan):[];
+  trip.out=tripHtml();
   openTrip();
  });
 }
@@ -5984,32 +6136,38 @@ function dayOk(o,day){
  if(day.info)return wxOk(o,day.info);
  return inSeason(o,seasonOfDate(new Date(day.d+'T12:00:00')));
 }
+function tripOccSel(){return Object.keys(trip.occ).filter(function(k){return trip.occ[k];});}
 function planTrip(days){
+ var sel=tripOccSel();
  var cand=usableOutfits().map(function(o){
   var cv=[];days.forEach(function(d,i){if(dayOk(o,d))cv.push(i);});
-  return {o:o,cv:cv,items:itemSet(o)};
+  return {o:o,cv:cv,items:itemSet(o),occ:sel.filter(function(t){return tagsFor(o).indexOf(t)>-1;})};
  }).filter(function(c){return c.cv.length;});
  cand.sort(function(a,b){return b.cv.length-a.cv.length||a.items.length-b.items.length;});
  var seenN={};cand=cand.filter(function(c){var k=nucleusKey(c.o);if(seenN[k])return false;seenN[k]=1;return true;});
  if(!cand.length)return null;
  var n=Math.min(days.length,days.length<=3?days.length:(days.length<=7?4:5)),best=null;
  cand.forEach(function(seed){
-  var chosen=[seed],items=seed.items.slice(),cov=seed.cv.slice();
-  while(chosen.length<n){
+  var chosen=[seed],items=seed.items.slice(),cov=seed.cv.slice(),ocov=seed.occ.slice();
+  while(chosen.length<n||ocov.length<sel.length){
+   if(chosen.length>=Math.max(n,sel.length+1))break;
    var add=null;
    cand.forEach(function(c){
     if(chosen.indexOf(c)>-1)return;
     var nd=c.cv.filter(function(i){return cov.indexOf(i)<0;}).length;
-    var ni=c.items.filter(function(x){return items.indexOf(x)<0;}).length,sc=nd*10-ni;
+    var no=c.occ.filter(function(t){return ocov.indexOf(t)<0;}).length;
+    var ni=c.items.filter(function(x){return items.indexOf(x)<0;}).length;
+    var sc=nd*10+no*8-ni*1.1+(c.o.fav?0.6:0);
     if(!add||sc>add.sc)add={c:c,sc:sc};
    });
-   if(!add)break;
+   if(!add||(chosen.length>=n&&add.sc<=0))break;
    chosen.push(add.c);
    add.c.items.forEach(function(x){if(items.indexOf(x)<0)items.push(x);});
    add.c.cv.forEach(function(i){if(cov.indexOf(i)<0)cov.push(i);});
+   add.c.occ.forEach(function(t){if(ocov.indexOf(t)<0)ocov.push(t);});
   }
-  var r={chosen:chosen,items:items,cov:cov.length};
-  if(!best||r.cov>best.cov||(r.cov===best.cov&&r.items.length<best.items.length))best=r;
+  var r={chosen:chosen,items:items,cov:cov.length,ocov:ocov.length};
+  if(!best||r.cov>best.cov||(r.cov===best.cov&&(r.ocov>best.ocov||(r.ocov===best.ocov&&r.items.length<best.items.length))))best=r;
  });
  return best;
 }
@@ -6064,9 +6222,7 @@ function tripAcc(plan){
  });
  return res;
 }
-function tripHtml(days,hasWx){
- var plan=planTrip(days);
- if(!plan)return emptyHtml('Nessun outfit adatto a queste date. Prova ad aggiungerne di più adatti a quella stagione.');
+function assignTrip(days,plan){
  var usage={},prev=null,asg=[];
  days.forEach(function(day){
   var opts=plan.chosen.filter(function(c){return dayOk(c.o,day);}),pool=(opts.length?opts:plan.chosen).slice();
@@ -6074,12 +6230,50 @@ function tripHtml(days,hasWx){
   var p=pool.filter(function(c){return c.o.id!==prev;})[0]||pool[0];
   usage[p.o.id]=(usage[p.o.id]||0)+1;prev=p.o.id;asg.push({day:day,o:p.o,weak:!opts.length});
  });
+ return asg;
+}
+function tripPlanFromAsg(){
+ var seen={},chosen=[],items=[];
+ trip.asg.forEach(function(a){
+  if(seen[a.o.id])return;seen[a.o.id]=1;
+  var it=itemSet(a.o);chosen.push({o:a.o,items:it});
+  it.forEach(function(x){if(items.indexOf(x)<0)items.push(x);});
+ });
+ return {chosen:chosen,items:items};
+}
+function tripSwap(i){
+ var a=trip.asg[i];if(!a)return;
+ var sel=tripOccSel(),bag=[];
+ trip.asg.forEach(function(x,j){if(j!==i)itemSet(x.o).forEach(function(k){if(bag.indexOf(k)<0)bag.push(k);});});
+ var cand=usableOutfits().filter(function(o){return o.id!==a.o.id&&dayOk(o,a.day);});
+ if(!cand.length)cand=usableOutfits().filter(function(o){return o.id!==a.o.id;});
+ if(!cand.length){toast('Nessuna alternativa disponibile');return;}
+ var otherIds=trip.asg.filter(function(x,j){return j!==i;}).map(function(x){return x.o.id;});
+ cand=cand.map(function(o){
+  var ni=itemSet(o).filter(function(k){return bag.indexOf(k)<0;}).length;
+  var occ=sel.filter(function(t){return tagsFor(o).indexOf(t)>-1;}).length;
+  return {o:o,sc:occ*8-ni*2+(o.fav?0.6:0)-(otherIds.indexOf(o.id)>-1?7:0)};
+ }).sort(function(x,y){return y.sc-x.sc;});
+ var seenN={},uniq=[];
+ cand.forEach(function(c){var k=nucleusKey(c.o);if(seenN[k])return;seenN[k]=1;uniq.push(c);});
+ var n=(trip.swapN[i]=(trip.swapN[i]||0)+1);
+ a.o=uniq[(n-1)%Math.min(uniq.length,8)].o;
+ a.weak=!dayOk(a.o,a.day);
+ trip.out=tripHtml();openTrip();
+}
+function tripHtml(){
+ var days=trip.days,hasWx=trip.hasWx;
+ if(!days||!trip.asg.length)return emptyHtml('Nessun outfit adatto a queste date. Prova ad aggiungerne di più adatti a quella stagione.');
+ var plan=tripPlanFromAsg(),asg=trip.asg,sel=tripOccSel();
  var h='<h3>Gli outfit</h3>',txt=['Valigia · '+tripCity().name+' · '+dayLabel(days[0].d)+' – '+dayLabel(days[days.length-1].d),''];
- asg.forEach(function(a){
+ if(sel.length)txt.push('Occasioni: '+sel.join(', '),'');
+ asg.forEach(function(a,i){
   var wx=a.day.info?wxIcon(a.day.info.d.c)+' '+Math.round(a.day.info.d.tmin)+'–'+Math.round(a.day.info.d.tmax)+'°'+(a.day.info.rain?' · pioggia':''):'';
-  h+='<div class="srow"><div class="sl"><span>'+esc(dayLabel(a.day.d))+(wx?' · '+esc(wx):'')+'</span><em>'+esc(a.o.name)+(a.weak?' · meteo non ideale':'')+'</em></div></div>';
+  var occ=sel.filter(function(t){return tagsFor(a.o).indexOf(t)>-1;}).join(' · ');
+  h+='<div class="srow"><div class="sl"><span>'+esc(dayLabel(a.day.d))+(wx?' · '+esc(wx):'')+'</span><em>'+esc(a.o.name)+(occ?' · '+esc(occ):'')+(a.weak?' · meteo non ideale':'')+'</em></div><button class="btn ghost sm" data-act="tripswap" data-i="'+i+'">Cambia</button></div>';
   txt.push(dayLabel(a.day.d)+(wx?' ('+wx+')':'')+': '+a.o.name);
  });
+ h+='<p class="help">«Cambia» propone un altro outfit per quel giorno, cercando di non aggiungere capi alla valigia.</p>';
  if(!hasWx)h+='<p class="help">Meteo non disponibile per queste date: ho scelto in base alla stagione.</p>';
  var groups={top:{},outer:{},pants:{},shoes:{}},N=plan.chosen.length;
  plan.chosen.forEach(function(c){c.items.forEach(function(x){var p=x.split(':'),cat=p[0],l=p.slice(1).join(':');groups[cat][l]=(groups[cat][l]||0)+1;});});
@@ -6315,25 +6509,131 @@ function setPaid(name,v,old){
  if(v>0)p[name]=v;else delete p[name];
 }
 function costHtml(){
- var u=usage().wear,rows=[],spent=0,unused=[];
+ var u=usage(),rows=[],spent=0,unused=[],lastUse={};
+ data.log.forEach(function(e){CATS.forEach(function(c){((e.g&&e.g[c[0]])||[]).forEach(function(l){
+  var k=c[0]+'|'+l;if(!lastUse[k]||e.d>lastUse[k])lastUse[k]=e.d;
+ });});});
  allItems().forEach(function(i){
   if(i.removed||i.cat==='perfume')return;
   var p=priceOf(i.name);if(!p)return;
-  var w=(u[i.cat]||{})[i.name]||0;spent+=p;
-  if(w>0)rows.push({name:i.name,p:p,w:w,per:p/w});else unused.push({name:i.name,p:p});
+  var w=(u.wear[i.cat]||{})[i.name]||0;spent+=p;
+  var r={name:i.name,cat:i.cat,p:p,w:w,per:w?p/w:0,pres:(u.pres[i.cat]||{})[i.name]||0,last:lastUse[i.cat+'|'+i.name]||null};
+  if(w>0)rows.push(r);else unused.push(r);
  });
- var acc=0;(data.cx.bags||[]).forEach(function(b){if(!b.planned&&b.paid>0)acc+=b.paid;});
+ var acc=0,accRows=[];
+ (data.cx.bags||[]).forEach(function(b){if(!b.planned&&b.paid>0){acc+=b.paid;accRows.push(b);}});
  var h='<h3>Costo per utilizzo</h3>';
- if(!rows.length&&!unused.length&&!acc)return h+'<p class="help">Aggiungi il prezzo pagato a un capo (Guardaroba, tocca il capo) e qui vedi quanto ti costa ogni volta che lo indossi.</p>';
- h+='<div class="hint">Speso sui capi con prezzo: <b>'+fmtEur(spent)+'</b>'+(acc?' · accessori: <b>'+fmtEur(acc)+'</b>':'')+'. Gli usi sono quelli registrati nello storico, in totale.</div>';
- rows.sort(function(a,b){return a.per-b.per;});
- if(rows.length){
-  h+=rows.slice(0,6).map(function(r){return '<div class="srow"><div class="sl"><span>'+esc(r.name)+'</span><em>'+fmtEur(r.p)+' · '+r.w+(r.w===1?' uso':' usi')+'</em></div><div class="sc">'+fmtEur(r.per)+' a uso</div></div>';}).join('');
-  var worst=rows.slice(-3).reverse().filter(function(r){return r.per>=15;});
-  if(worst.length)h+='<p class="help">Più cari per uso: '+worst.map(function(r){return esc(r.name)+' ('+fmtEur(r.per)+')';}).join(', ')+'. Usali di più prima di comprare altro.</p>';
+ if(!rows.length&&!unused.length&&!acc)return h+'<p class="help">Aggiungi il prezzo pagato a un capo (Guardaroba, tocca il capo) e qui vedi quanto ti costa ogni volta che lo indossi, quali soldi sono ben spesi e quali capi devono ancora ammortizzarsi.</p>';
+ var totW=rows.reduce(function(a,r){return a+r.w;},0);
+ h+='<div class="hint">Speso sui capi con prezzo: <b>'+fmtEur(spent)+'</b>'+(acc?' · accessori: <b>'+fmtEur(acc)+'</b>':'')+(totW?' · in media <b>'+fmtEur(spent/Math.max(totW,1))+'</b> a uso registrato':'')+'. Sotto i 2 € a uso un capo è ben ammortizzato.</div>';
+ var row=function(r,extra){
+  return '<div class="srow"><div class="sl"><span>'+esc(r.name)+'</span><em>'+fmtEur(r.p)+' · '+r.w+(r.w===1?' uso':' usi')+(r.pres?' · in '+r.pres+' outfit':'')+(extra?' · '+extra:'')+'</em></div><div class="sc'+(r.per>10?' zero':'')+'">'+fmtEur(r.per)+' a uso</div></div>';
+ };
+ var good=rows.slice().sort(function(a,b){return a.per-b.per;});
+ if(good.length){
+  h+='<p class="help" style="margin-top:12px"><b>Soldi ben spesi</b></p>';
+  h+=good.slice(0,5).map(function(r){return row(r,r.per<=2?'ben ammortizzato ✓':'');}).join('');
  }
- if(unused.length)h+='<p class="help">Pagati e mai registrati: '+unused.map(function(r){return esc(r.name)+' ('+fmtEur(r.p)+')';}).join(', ')+'.</p>';
+ var bad=rows.filter(function(r){return r.per>5;}).sort(function(a,b){return b.per-a.per;});
+ if(bad.length){
+  h+='<p class="help" style="margin-top:12px"><b>Da ammortizzare</b> — usali di più prima di comprare altro</p>';
+  h+=bad.slice(0,5).map(function(r){
+   var need=Math.max(1,Math.ceil(r.p/2)-r.w);
+   return row(r,'altri '+need+(need===1?' uso':' usi')+' per scendere a 2 €');
+  }).join('');
+ }
+ if(unused.length){
+  var imm=unused.reduce(function(a,r){return a+r.p;},0);
+  h+='<p class="help" style="margin-top:12px"><b>Pagati e mai registrati</b> ('+fmtEur(imm)+' fermi nell’armadio)</p>';
+  h+=unused.slice().sort(function(a,b){return b.p-a.p;}).slice(0,5).map(function(r){
+   return '<div class="srow"><div class="sl"><span>'+esc(r.name)+'</span><em>'+fmtEur(r.p)+(r.pres?' · è già in '+r.pres+' outfit: provalo':' · non è in nessun outfit')+'</em></div><div class="sc zero">mai</div></div>';
+  }).join('');
+ }
+ if(accRows.length)h+='<p class="help">Accessori con prezzo: '+accRows.map(function(b){return esc(b.name)+' ('+fmtEur(b.paid)+')';}).join(', ')+'.</p>';
  return h;
+}
+
+/* ================= Nuovi outfit dai tuoi capi =================
+   Combinazioni mai create: parto dai tuoi outfit di stagione e cambio un
+   solo capo con uno che hai già (stesso peso), rispettando le regole di
+   cromia. Approvi o bocci: le approvate entrano tra i tuoi outfit, le
+   bocciate non tornano. */
+function comboKey(o){
+ return [o.top,o.outer,o.pants,o.shoes].map(function(v){return String(v||'').toLowerCase().replace(/blue/g,'blu').replace(/\s+/g,' ').trim();}).join('|');
+}
+function colorRule(o){
+ if(!passes(o))return false;
+ var tl=labelsFor('top',o.top),ol=labelsFor('outer',o.outer),pl=labelsFor('pants',o.pants),sl=labelsFor('shoes',o.shoes);
+ var navy=function(ls){return ls.some(function(l){return /navy|blu notte|jeans scuri/i.test(l);});};
+ var black=function(ls){return ls.some(function(l){return /ner[oaie]\b|neri|black/i.test(l);});};
+ if(navy(pl)&&black(sl))return false;          /* scarpe nere sotto il navy */
+ if(navy(ol)&&black(pl))return false;          /* nero sotto capospalla navy */
+ if(navy(tl)&&black(sl)&&black(pl))return false;
+ if(tl.some(function(l){return /rosa/i.test(l);})&&pl.some(function(l){return /oliva|militare/i.test(l);}))return false; /* rosa su verde */
+ return true;
+}
+var propList=[];
+function comboProposals(n){
+ var cs=curSeason(),u=usage();
+ var bases=usableOutfits().filter(function(o){return inSeason(o,cs);});
+ if(bases.length<8)bases=usableOutfits();
+ var have={},haveNuc={};
+ data.outfits.forEach(function(o){have[comboKey(o)]=1;haveNuc[nucleusKey(o)]=1;});
+ var no={};(data.cx.noCombo||[]).forEach(function(k){no[k]=1;});
+ var items=allItems().filter(function(i){return !i.removed&&i.cat!=='perfume'&&!i.acc&&!isWash(i.name);});
+ var cand=[];
+ bases.forEach(function(base){
+  ['top','pants','shoes','outer'].forEach(function(cat){
+   var baseLabels=labelsFor(cat,base[cat]);
+   items.filter(function(i){return i.cat===cat;}).forEach(function(it){
+    if(baseLabels.indexOf(it.name)>-1)return;
+    var bc=slotClass(cat,base),ic=wClass(cat,it.w);
+    if(cat==='outer'&&bc==='N'){if(ic!=='L'&&ic!=='M')return;}
+    else if(ic!==bc)return;
+    var o2=swapped(base,{cat:cat,name:it.name});
+    var k=comboKey(o2);
+    if(have[k]||haveNuc[nucleusKey(o2)]||no[k])return;
+    if(!colorRule(o2)||unavail(o2))return;
+    var wear=(u.wear[cat]||{})[it.name]||0,pres=(u.pres[cat]||{})[it.name]||0;
+    var sc=(base.fav?1.2:0)+Math.max(0,3-wear)*0.7+Math.min(pres,20)/20+(cat==='top'||cat==='pants'?0.5:0)
+      +(hashStr(k+today())%100)/100*0.9;
+    cand.push({o:o2,base:base,cat:cat,item:it.name,wear:wear,sc:sc,key:k});
+   });
+  });
+ });
+ cand.sort(function(a,b){return b.sc-a.sc;});
+ var out=[],perItem={},perBase={},perCat={};
+ cand.forEach(function(c){
+  if(out.length>=n)return;
+  if((perItem[c.item]||0)>=2||perBase[c.base.id]||(perCat[c.cat]||0)>=3)return;
+  perItem[c.item]=(perItem[c.item]||0)+1;perBase[c.base.id]=1;perCat[c.cat]=(perCat[c.cat]||0)+1;
+  out.push(c);
+ });
+ return out;
+}
+function proposalOutfit(c){
+ var o=Object.assign({},c.o);
+ delete o.id;delete o.edited;
+ var other=c.cat==='top'?labelsFor('pants',o.pants)[0]:labelsFor('top',o.top)[0];
+ o.name=c.item+(other?' e '+other.charAt(0).toLowerCase()+other.slice(1):'');
+ o.fav=false;o.gen=true;o.note='';
+ return o;
+}
+function openProposals(){
+ propList=comboProposals(6);
+ var h='<h2>Nuovi outfit dai tuoi capi</h2><p class="help">Combinazioni che non hai mai creato, con i capi che hai già e colori che stanno insieme. Approva quelle che ti convincono: entrano tra i tuoi outfit. Quelle bocciate non tornano.</p>';
+ if(!propList.length)h+=emptyHtml('Per ora non trovo combinazioni nuove sensate con i capi disponibili (controlla il lavaggio). Riprova domani o aggiungi un capo al guardaroba.');
+ h+=propList.map(function(c,i){
+  var o=proposalOutfit(c),cols=stripColors(o);
+  var why='Cambia solo '+(c.cat==='top'?'il top':c.cat==='pants'?'i pantaloni':c.cat==='shoes'?'le scarpe':'il capospalla')+' rispetto a «'+c.base.name+'»'
+   +(c.wear===0?' · '+c.item+' non l’hai ancora segnato':c.wear<=2?' · '+c.item+' lo usi poco ('+c.wear+'×)':'');
+  return '<div class="wcard"><div class="wh"><span class="il"><span>'+esc(o.name)+'</span><em>'+esc(o.occasion||'')+'</em></span></div>'
+   +(cols.length?'<div class="swatches">'+cols.map(function(x){return '<i style="background:'+esc(x)+'"></i>';}).join('')+'</div>':'')
+   +'<div class="wl mut">'+esc(briefOutfit(o))+'</div><div class="wl mut">'+esc(why)+'</div>'
+   +'<div class="cf"><button class="btn pri sm" data-act="propok" data-i="'+i+'">Approva ✓</button><button class="btn ghost sm" data-act="propno" data-i="'+i+'">Boccia</button></div></div>';
+ }).join('');
+ h+='<div class="btns one"><button class="btn ghost" data-act="closesheet">Chiudi</button></div>';
+ sheet(h);
 }
 
 /* cambio stagione */
@@ -6406,14 +6706,9 @@ function autoBackup(force){
  }catch(e){go();}
 }
 function backupInfoHtml(){
- var nat=isNative(),h='';
- if(!nat)return h;
- h+='<label class="fav"><input type="checkbox" id="ab-on"'+(meta.ab===false?'':' checked')+'> Backup automatico ogni settimana</label>';
- h+='<p class="help">Salva una copia in <b>Documenti/OutfitBackup/outfit-backup.json</b> (con le foto), da ripristinare qui sotto.</p>';
- if(meta.abLast)h+='<p class="help">Ultimo backup automatico: '+esc(meta.abLast)+'</p>';
- if(meta.abErr)h+='<p class="warn">Il telefono non mi ha lasciato salvare il file ('+esc(meta.abErr)+'). Usa «Condividi backup» per metterlo su Drive o via e-mail.</p>';
- h+='<div class="btns one"><button class="btn" data-act="abnow">Salva ora in Documenti</button></div>';
- return h;
+ if(!isNative())return '';
+ return '<label class="fav"><input type="checkbox" id="ab-on"'+(meta.ab===false?'':' checked')+'> Backup automatico ogni settimana</label>'
+  +'<p class="help">Copia con le foto in Documenti/OutfitBackup, da ripristinare qui sopra.</p>';
 }
 
 /* ---------- azioni ---------- */
@@ -6425,7 +6720,16 @@ function handleNew(a,el,id,val){
  if(a==='occtag'){occ.tag=val;openOcc();return true;}
  if(a==='occshow'){occShow(id,false);return true;}
  if(a==='occall'){occShow(null,true);return true;}
+ if(a==='proposals'){openProposals();return true;}
+ if(a==='propok'){var pc=propList[parseInt(el.getAttribute('data-i'),10)];if(pc){var po=proposalOutfit(pc);po.id='u'+Date.now()+Math.floor(Math.random()*100000);data.outfits.push(po);save();render();toast('Aggiunto ai tuoi outfit ✓');openProposals();}return true;}
+ if(a==='propno'){var pc2=propList[parseInt(el.getAttribute('data-i'),10)];if(pc2){if(!data.cx.noCombo)data.cx.noCombo=[];if(data.cx.noCombo.indexOf(pc2.key)<0)data.cx.noCombo.push(pc2.key);save();openProposals();}return true;}
+ if(a==='planok'){confirmPlan(val,id);closeSheet();render();toast('Confermato ✓');return true;}
+ if(a==='planchg'){changePlan(val,id);render();return true;}
+ if(a==='planlater'){closeSheet();return true;}
+ if(a==='planview'){var plv=planFor(val);if(plv)openPlan(val,plv.oid);return true;}
  if(a==='trip'){openTrip();return true;}
+ if(a==='tripocc'){readTripDates();trip.occ[val]=!trip.occ[val];openTrip();return true;}
+ if(a==='tripswap'){tripSwap(parseInt(el.getAttribute('data-i'),10));return true;}
  if(a==='tripsearch'){tripSearch();return true;}
  if(a==='trippick'){var r=trip.res[parseInt(el.getAttribute('data-i'),10)];if(r){readTripDates();trip.city={name:r.name,lat:r.latitude,lon:r.longitude};trip.res=[];trip.out=null;openTrip();}return true;}
  if(a==='tripgo'){tripGo();return true;}
@@ -6722,6 +7026,10 @@ function openFromNotif(ex,auto){
  if(ex&&ex.oid&&(ex.d===today()||isTmw)&&data.outfits.some(function(x){return x.id===ex.oid;}))oid=ex.oid;
  if(!oid){var s=suggestFor(new Date(),[]);if(s)oid=s.o.id;}
  if(!oid)return;
+ var ds=(ex&&ex.d)||today();
+ if(!auto&&(ds===today()||isTmw)&&!(planFor(ds)&&planFor(ds).oid===oid)&&data.worn[oid]!==today()){
+  openPlan(ds,oid);return;
+ }
  closeSheet();
  state.tag='Tutti';state.fav=false;state.open=false;
  state.sel={top:[],outer:[],pants:[],shoes:[],perfume:[]};
@@ -6747,7 +7055,22 @@ setTimeout(function(){autoBackup(false);},4000);
  if(!LN||!LN.addListener)return;
  try{
   LN.addListener('localNotificationActionPerformed',function(ev){
-   var ex=ev&&ev.notification&&ev.notification.extra;
+   var ex=ev&&ev.notification&&ev.notification.extra,act=ev&&ev.actionId;
+   if(ex&&ex.oid&&ex.d&&act==='confirm'){
+    confirmPlan(ex.d,ex.oid);
+    var o=outfitBy(ex.oid);
+    toast('Confermato: '+(o?o.name:'outfit'));
+    openFromNotif(ex,true);return;
+   }
+   if(ex&&ex.oid&&ex.d&&act==='change'){
+    skipPlan(ex.d,ex.oid);
+    var sg=suggestFor(new Date(ex.d+'T12:00:00'),[]);
+    if(sg)openPlan(ex.d,sg.o.id);else toast('Nessun altro outfit disponibile');
+    pushWidget();
+    try{scheduleMorning();}catch(e){}
+    return;
+   }
+   if(act==='later')return;
    openFromNotif(ex);
   });
  }catch(e){}

@@ -75,7 +75,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:maxLines="4"
+        android:maxLines="5"
         android:ellipsize="end"
         android:textColor="#F1E8DA"
         android:textSize="13sp" />
