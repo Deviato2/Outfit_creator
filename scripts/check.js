@@ -171,5 +171,36 @@ ok(scripts[0].includes('function isWash(name){return data.cx.wash.indexOf(name)>
     '.gitignore: keystore/ e *.p12 esclusi (chiave solo nei Secrets)');
 }
 
+/* 8. Funzioni notturne: piano domani, anti-ripetizione, valigia con
+   occasioni/swap, costo per utilizzo, proposte, widget, impostazioni. */
+{
+  const need = [
+    ['function confirmPlan(ds,oid)', 'piano: conferma outfit di domani'],
+    ['function openPlan(ds,oid)', 'piano: proposta con Conferma/Cambia/Più tardi'],
+    ["registerActionTypes", 'notifiche: azioni registrate'],
+    ["actionTypeId:'outfit-tomorrow'", 'notifiche: azione serale collegata'],
+    ["act==='confirm'", 'notifiche: azione Conferma gestita'],
+    ["act==='change'", 'notifiche: azione Cambia gestita'],
+    ['function pickWeight(o,rec)', 'Scegli per me: pesi anti-ripetizione'],
+    ['function recentItems()', 'Scegli per me: capi recenti dallo storico'],
+    ['function tripSwap(i)', 'valigia: swap per giorno'],
+    ['function tripOccSel()', 'valigia: occasioni selezionabili'],
+    ["data-act=\"tripswap\"", 'valigia: bottone Cambia per giorno'],
+    ['Soldi ben spesi', 'costo: classifica soldi ben spesi'],
+    ['Da ammortizzare', 'costo: classifica da ammortizzare'],
+    ['function comboProposals(n)', 'proposte: combinazioni nuove generate'],
+    ['function colorRule(o)', 'proposte: regole di cromia'],
+    ["data-act=\"propok\"", 'proposte: Approva presente'],
+    ["data-act=\"propno\"", 'proposte: Boccia presente'],
+    ['noCombo', 'proposte: bocciate ricordate'],
+    ["tag:tag", 'widget: tag dinamico nel payload'],
+    ['Dati e backup', 'impostazioni: sezione Dati e backup'],
+    ['id="s-rain"', 'impostazioni: toggle pioggia in sezione Meteo'],
+  ];
+  for (const [needle, msg] of need) ok(scripts[0].includes(needle), msg);
+  const widget = fs.readFileSync(path.join(ROOT, 'android-overlay', 'java', 'OutfitWidgetProvider.java'), 'utf8');
+  ok(widget.includes('optString("tag"'), 'widget nativo: tag letto dal payload');
+}
+
 if (failures) { console.error('\ncheck: ' + failures + ' controlli falliti'); process.exit(1); }
 console.log('\ncheck: tutti i controlli superati');
